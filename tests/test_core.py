@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from envdoctor.core import check_dependencies, check_imports
+from envdoctor.core import check_dependencies, check_imports, check_requirements_file
 
 
 @dataclass
@@ -43,3 +43,24 @@ def test_import_check_skips_invalid_names():
 
 def test_import_check_accepts_valid_module():
     assert check_imports(["json"]) == []
+
+
+def test_requirements_file_detects_missing_and_conflicting_packages(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("present-lib>=2\nmissing-lib==1.0\n# comment\n")
+    installed = {"present-lib": FakeDist("1.0", []), "other": FakeDist("1.0", [])}
+    findings = check_requirements_file(requirements, installed)
+    assert [item.code for item in findings] == ["version-conflict", "missing-dependency"]
+
+
+def test_requirements_file_respects_environment_markers_and_options(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text('missing-lib; python_version < "2"\n--index-url https://pypi.org/simple\n')
+    assert check_requirements_file(requirements, {}) == []
+
+
+def test_requirements_file_reports_invalid_lines(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("this is not a valid requirement !!!\n")
+    findings = check_requirements_file(requirements, {})
+    assert findings[0].code == "invalid-requirement"
