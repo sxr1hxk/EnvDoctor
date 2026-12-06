@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import importlib
-import importlib.metadata as metadata
 import re
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-from typing import Iterable
+from importlib import metadata
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
-from packaging.version import Version, InvalidVersion
+from packaging.version import InvalidVersion, Version
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ def check_dependencies(installed: dict[str, metadata.Distribution] | None = None
         for raw in dist.requires or []:
             try:
                 requirement = Requirement(raw)
-            except Exception:
+            except InvalidRequirement:
                 findings.append(Finding(
                     "invalid-metadata", "warning",
                     f"{name} declares an invalid requirement: {raw}", name,
@@ -110,7 +110,7 @@ def check_imports(modules: Iterable[str]) -> list[Finding]:
             continue
         try:
             importlib.import_module(module)
-        except Exception as exc:  # Import-time exceptions are precisely what this check detects.
+        except Exception as exc:  # Import-time exceptions are precisely what this check detects.  # noqa: BLE001
             findings.append(Finding(
                 "broken-import", "error",
                 f"Importing {module!r} failed: {type(exc).__name__}: {exc}",
