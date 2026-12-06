@@ -18,6 +18,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--import", dest="imports", action="append", default=[], metavar="MODULE",
         help="Import a module to verify (repeatable, e.g. --import numpy.linalg).",
     )
+    parser.add_argument(
+        "--requirements", metavar="FILE",
+        help="Validate a requirements.txt file against the active environment.",
+    )
     parser.add_argument("--no-pip-check", action="store_true", help="Skip pip's consistency check.")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero for warnings too.")
@@ -26,7 +30,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    report = diagnose(args.imports, include_pip_check=not args.no_pip_check)
+    try:
+        report = diagnose(
+            args.imports,
+            include_pip_check=not args.no_pip_check,
+            requirements_file=args.requirements,
+        )
+    except OSError as exc:
+        print(f"envdoctor: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
