@@ -9,6 +9,7 @@ import sys
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from importlib import metadata
+from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
@@ -54,8 +55,41 @@ def _installed_distributions() -> dict[str, metadata.Distribution]:
     return installed
 
 
+def _check_requirement(
+    requirement: Requirement,
+    installed: dict[str, metadata.Distribution],
+    source: str,
+) -> Finding | None:
+    if requirement.marker and not requirement.marker.evaluate():
+        return None
+    name = canonicalize_name(requirement.name)
+    dependency = installed.get(name)
+    if dependency is None:
+        return Finding(
+            "missing-dependency", "error",
+            f"{source} requires {requirement}, but it is not installed.",
+            requirement.name, f"Missing distribution: {requirement.name}",
+        )
+    version_text = dependency.version
+    try:
+        version = Version(version_text)
+    except InvalidVersion:
+        return Finding(
+            "invalid-version", "warning",
+            f"{requirement.name} has an unparseable version: {version_text}",
+            requirement.name,
+        )
+    if requirement.specifier and version not in requirement.specifier:
+        return Finding(
+            "version-conflict", "error",
+            f"{source} requires {requirement}, but {requirement.name} {version} is installed.",
+            requirement.name, f"Installed version: {version_text}",
+        )
+    return None
+
+
 def check_dependencies(installed: dict[str, metadata.Distribution] | None = None) -> list[Finding]:
-    """Check declared requirements against installed versions and Python markers."""
+    """Check installed distributions' declared requirements and environment markers."""
     installed = installed if installed is not None else _installed_distributions()
     findings: list[Finding] = []
     for name, dist in sorted(installed.items()):
@@ -68,33 +102,45 @@ def check_dependencies(installed: dict[str, metadata.Distribution] | None = None
                     f"{name} declares an invalid requirement: {raw}", name,
                 ))
                 continue
-            if requirement.marker and not requirement.marker.evaluate():
-                continue
-            target = canonicalize_name(requirement.name)
-            dependency = installed.get(target)
-            if dependency is None:
-                findings.append(Finding(
-                    "missing-dependency", "error",
-                    f"{name} requires {requirement}, but it is not installed.",
-                    name, f"Missing distribution: {requirement.name}",
-                ))
-                continue
-            version_text = dependency.version
-            try:
-                version = Version(version_text)
-            except InvalidVersion:
-                findings.append(Finding(
-                    "invalid-version", "warning",
-                    f"{requirement.name} has an unparseable version: {version_text}",
-                    requirement.name,
-                ))
-                continue
-            if requirement.specifier and version not in requirement.specifier:
-                findings.append(Finding(
-                    "version-conflict", "error",
-                    f"{name} requires {requirement}, but {requirement.name} {version} is installed.",
-                    name, f"Installed version: {version_text}",
-                ))
+            finding = _check_requirement(requirement, installed, name)
+            if finding:
+                findings.append(finding)
+    return findings
+
+
+def check_requirements_file(
+    path: str | Path,
+    installed: dict[str, metadata.Distribution] | None = None,
+) -> list[Finding]:
+    """Validate a simple pip requirements file against the current environment.
+
+    Package requirement lines, version specifiers, direct references and PEP 508
+    environment markers are supported. Pip options and nested include directives
+    are intentionally skipped rather than interpreted as package names.
+    """
+    requirements_path = Path(path).expanduser()
+    installed = installed if installed is not None else _installed_distributions()
+    findings: list[Finding] = []
+    for number, raw in enumerate(requirements_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        # A whitespace-prefixed hash starts a pip comment; URL fragments remain intact.
+        line = re.split(r"\s+#", line, maxsplit=1)[0].strip()
+        if not line or line.startswith("-"):
+            continue
+        try:
+            requirement = Requirement(line)
+        except InvalidRequirement:
+            findings.append(Finding(
+                "invalid-requirement", "warning",
+                f"Could not parse requirement on line {number} of {requirements_path}.",
+                details=line[:200],
+            ))
+            continue
+        finding = _check_requirement(requirement, installed, f"{requirements_path}:{number}")
+        if finding:
+            findings.append(finding)
     return findings
 
 
@@ -139,10 +185,16 @@ def check_pip_consistency(timeout: float = 30.0) -> list[Finding]:
     )]
 
 
-def diagnose(imports: Iterable[str] = (), include_pip_check: bool = True) -> Report:
+def diagnose(
+    imports: Iterable[str] = (),
+    include_pip_check: bool = True,
+    requirements_file: str | Path | None = None,
+) -> Report:
     """Run environment checks and return a structured report."""
     installed = _installed_distributions()
     findings = check_dependencies(installed)
+    if requirements_file is not None:
+        findings.extend(check_requirements_file(requirements_file, installed))
     findings.extend(check_imports(imports))
     if include_pip_check:
         findings.extend(check_pip_consistency())
