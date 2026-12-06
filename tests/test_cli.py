@@ -25,8 +25,5 @@ def test_healthy_environment_exit_code(monkeypatch):
 
 
 def test_requirements_file_error_is_reported(tmp_path, capsys):
-    from envdoctor import cli
-
     assert main(["--requirements", str(tmp_path / "missing.txt"), "--no-pip-check"]) == 2
-    assert "No such file" in capsys.readouterr().err or "missing.txt" in capsys.readouterr().err
-}
+    assert "missing.txt" in capsys.readouterr().err
