@@ -7,7 +7,7 @@ name = "envdoctor"
 version = "0.1.0"
 description = "Diagnose Python environment health, dependency conflicts, and broken imports."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "EnvDoctor contributors" }]
 dependencies = ["packaging>=23.2"]
@@ -27,4 +27,4 @@ addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py310"
