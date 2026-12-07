@@ -19,3 +19,4 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: pytest
       - run: ruff check .
+      - run: envdoctor --import envdoctor.core --no-pip-check
