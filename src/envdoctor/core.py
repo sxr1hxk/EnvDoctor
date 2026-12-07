@@ -42,6 +42,8 @@ class Report:
             "executable": self.executable,
             "packages_checked": self.packages_checked,
             "healthy": self.healthy,
+            "error_count": sum(item.severity == "error" for item in self.findings),
+            "warning_count": sum(item.severity == "warning" for item in self.findings),
             "findings": [asdict(item) for item in self.findings],
         }
 
