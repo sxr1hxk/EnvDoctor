@@ -162,9 +162,22 @@ def check_requirements_file(
                 details=line[:200],
             ))
             continue
-        finding = _check_requirement(requirement, installed, f"{requirements_path}:{number}")
+        source = f"{requirements_path}:{number}"
+        finding = _check_requirement(requirement, installed, source)
         if finding:
             findings.append(finding)
+        if requirement.extras:
+            findings.append(Finding(
+                "unresolved-requirement-extras", "warning",
+                f"{source} requests optional extras for {requirement.name}; their dependencies are not resolved.",
+                requirement.name, f"Requested extras: {', '.join(sorted(requirement.extras))}",
+            ))
+        if requirement.url:
+            findings.append(Finding(
+                "unverified-direct-reference", "warning",
+                f"{source} uses a direct reference; the installed package origin is not verified.",
+                requirement.name,
+            ))
     return findings
 
 
