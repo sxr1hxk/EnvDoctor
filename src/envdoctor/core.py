@@ -114,9 +114,9 @@ def check_requirements_file(
 ) -> list[Finding]:
     """Validate a simple pip requirements file against the current environment.
 
-    Package requirement lines, version specifiers, direct references and PEP 508
-    environment markers are supported. Pip options and nested include directives
-    are intentionally skipped rather than interpreted as package names.
+    Package requirement lines, continuations, version specifiers, direct references
+    and PEP 508 environment markers are supported. Pip options and nested include
+    directives produce warnings because they are not interpreted.
     """
     requirements_path = Path(path).expanduser()
     installed = installed if installed is not None else _installed_distributions()
