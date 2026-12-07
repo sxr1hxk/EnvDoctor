@@ -64,7 +64,7 @@ envdoctor --strict
 - Import failures for explicitly requested modules
 - The active Python interpreter's `python -m pip check` result
 
-The requirements-file reader supports package requirement lines, version specifiers, direct references and environment markers. Pip options and nested include directives are skipped; this is not a full replacement for pip's requirements-file parser.
+The requirements-file reader supports package requirement lines, version specifiers, direct references and environment markers. Pip options and nested include directives are not interpreted and produce warnings so they are not silently ignored. Direct-reference requirements are parsed, but EnvDoctor only verifies that the named distribution is installed; it does not verify the installed package's download origin. This is not a full replacement for pip's requirements-file parser.
 
 Import checks can execute module-level code, so only pass modules you trust.
 
