@@ -53,10 +53,27 @@ def test_requirements_file_detects_missing_and_conflicting_packages(tmp_path):
     assert [item.code for item in findings] == ["version-conflict", "missing-dependency"]
 
 
-def test_requirements_file_respects_environment_markers_and_options(tmp_path):
+def test_requirements_file_respects_markers_and_warns_about_pip_options(tmp_path):
     requirements = tmp_path / "requirements.txt"
-    requirements.write_text('missing-lib; python_version < "2"\n--index-url https://pypi.org/simple\n')
-    assert check_requirements_file(requirements, {}) == []
+    requirements.write_text(
+        'missing-lib; python_version < "2"\n'
+        "--index-url https://pypi.org/simple\n"
+        "-r base.txt\n"
+    )
+    findings = check_requirements_file(requirements, {})
+    assert [item.code for item in findings] == [
+        "unsupported-requirements-option", "unsupported-requirements-option"
+    ]
+
+
+def test_requirements_file_supports_continuations_and_utf8_bom(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text(
+        "\ufeffpresent-lib>=1, \\\n!=3.0\n",
+        encoding="utf-8",
+    )
+    installed = {"present-lib": FakeDist("2.0", [])}
+    assert check_requirements_file(requirements, installed) == []
 
 
 def test_requirements_file_reports_invalid_lines(tmp_path):
