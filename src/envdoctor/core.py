@@ -121,13 +121,37 @@ def check_requirements_file(
     requirements_path = Path(path).expanduser()
     installed = installed if installed is not None else _installed_distributions()
     findings: list[Finding] = []
-    for number, raw in enumerate(requirements_path.read_text(encoding="utf-8").splitlines(), 1):
+    raw_lines = requirements_path.read_text(encoding="utf-8-sig").splitlines()
+    logical_lines: list[tuple[int, str]] = []
+    pending = ""
+    pending_start = 1
+    for number, raw in enumerate(raw_lines, 1):
+        stripped = raw.strip()
+        if not pending:
+            pending_start = number
+        if stripped.endswith("\\"):
+            pending += stripped[:-1].strip() + " "
+            continue
+        logical_lines.append((pending_start, pending + stripped))
+        pending = ""
+    if pending:
+        logical_lines.append((pending_start, pending))
+
+    for number, raw in logical_lines:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         # A whitespace-prefixed hash starts a pip comment; URL fragments remain intact.
         line = re.split(r"\s+#", line, maxsplit=1)[0].strip()
-        if not line or line.startswith("-"):
+        if not line:
+            continue
+        if line.startswith("-"):
+            option = line.split(maxsplit=1)[0]
+            findings.append(Finding(
+                "unsupported-requirements-option", "warning",
+                f"Requirements-file option on line {number} was not interpreted.",
+                details=f"Unsupported pip option: {option}",
+            ))
             continue
         try:
             requirement = Requirement(line)
