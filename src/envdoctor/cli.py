@@ -42,7 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
-        status = "healthy" if report.healthy else "issues found"
+        has_warning = any(item.severity == "warning" for item in report.findings)
+        status = "issues found" if not report.healthy else ("warnings" if has_warning else "healthy")
         print(f"EnvDoctor: {status}")
         print(f"Python {report.python} | {report.packages_checked} distributions")
         if not report.findings:
