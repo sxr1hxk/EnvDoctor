@@ -76,6 +76,19 @@ def test_requirements_file_supports_continuations_and_utf8_bom(tmp_path):
     assert check_requirements_file(requirements, installed) == []
 
 
+
+def test_requirements_file_warns_when_extras_and_direct_reference_origin_are_unverified(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text(
+        "demo[security]>=1\n"
+        "demo @ https://example.invalid/demo-1.0.whl\n"
+    )
+    installed = {"demo": FakeDist("1.2", [])}
+    findings = check_requirements_file(requirements, installed)
+    assert [item.code for item in findings] == [
+        "unresolved-requirement-extras", "unverified-direct-reference"
+    ]
+
 def test_requirements_file_reports_invalid_lines(tmp_path):
     requirements = tmp_path / "requirements.txt"
     requirements.write_text("this is not a valid requirement !!!\n")
