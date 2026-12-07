@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
-from envdoctor.core import check_dependencies, check_imports, check_requirements_file
+from envdoctor.core import (
+    check_dependencies, check_imports, check_project_imports, check_requirements_file,
+)
 
 
 @dataclass
@@ -94,3 +96,35 @@ def test_requirements_file_reports_invalid_lines(tmp_path):
     requirements.write_text("this is not a valid requirement !!!\n")
     findings = check_requirements_file(requirements, {})
     assert findings[0].code == "invalid-requirement"
+
+
+def test_project_import_audit_finds_missing_external_import(tmp_path):
+    (tmp_path / "app.py").write_text("import ghost_package\n")
+    findings = check_project_imports(tmp_path, installed={}, package_map={})
+    assert len(findings) == 1
+    assert findings[0].code == "missing-project-import"
+    assert findings[0].package == "ghost_package"
+
+
+def test_project_import_audit_accepts_installed_distribution_mapping(tmp_path):
+    (tmp_path / "app.py").write_text("import requests\n")
+    installed = {"requests": FakeDist("2.0", [])}
+    findings = check_project_imports(
+        tmp_path, installed=installed, package_map={"requests": ["requests"]},
+    )
+    assert findings == []
+
+
+def test_project_import_audit_detects_stdlib_shadowing(tmp_path):
+    (tmp_path / "json.py").write_text("value = 1\n")
+    (tmp_path / "app.py").write_text("import json\n")
+    findings = check_project_imports(tmp_path, installed={}, package_map={})
+    assert [item.code for item in findings] == ["module-shadowing"]
+
+
+def test_project_import_audit_skips_virtual_environment_and_relative_imports(tmp_path):
+    (tmp_path / "app.py").write_text("from .local_module import value\n")
+    venv = tmp_path / ".venv" / "lib"
+    venv.mkdir(parents=True)
+    (venv / "broken.py").write_text("import ghost_from_venv\n")
+    assert check_project_imports(tmp_path, installed={}, package_map={}) == []
