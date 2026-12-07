@@ -31,7 +31,15 @@ Compare a project's requirements with the active environment:
 envdoctor --requirements requirements.txt
 ```
 
-Check imports used by your application:
+Statically inspect imports throughout a project without executing its code:
+
+```bash
+envdoctor --project .
+```
+
+This finds imports with no installed distribution mapping and common top-level module-name collisions (for example, a local `json.py`). Static findings are warnings because optional imports, plugins, namespace packages and dynamic imports cannot always be resolved from syntax alone.
+
+You can still explicitly test runtime imports when you trust the modules:
 
 ```bash
 envdoctor --import requests --import numpy.linalg
@@ -40,7 +48,7 @@ envdoctor --import requests --import numpy.linalg
 Combine checks and emit JSON for CI:
 
 ```bash
-envdoctor --requirements requirements.txt --import my_package --json
+envdoctor --requirements requirements.txt --project . --json
 ```
 
 Skip the subprocess-based pip check:
@@ -62,6 +70,7 @@ envdoctor --strict
 - Missing or incompatible packages declared in a simple pip requirements file
 - PEP 508 environment markers for the current interpreter
 - Import failures for explicitly requested modules
+- Static project-wide import audit for missing installed distributions and common stdlib/package shadowing
 - The active Python interpreter's `python -m pip check` result
 
 The requirements-file reader supports package requirement lines, version specifiers, direct references and environment markers. Pip options and nested include directives are not interpreted and produce warnings so they are not silently ignored. Direct-reference requirements are parsed, but EnvDoctor only verifies that the named distribution is installed; it does not verify the installed package's download origin. Requested extras produce a warning because optional extra dependencies are not resolved. This is not a full replacement for pip's requirements-file parser.
