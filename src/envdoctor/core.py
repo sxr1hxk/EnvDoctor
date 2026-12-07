@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import re
 import subprocess
@@ -224,10 +225,93 @@ def check_pip_consistency(timeout: float = 30.0) -> list[Finding]:
     )]
 
 
+
+PROJECT_SKIP_DIRS = {
+    ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
+    ".mypy_cache", ".pytest_cache", ".tox", "build", "dist",
+}
+
+
+def check_project_imports(
+    project_path: str | Path,
+    installed: dict[str, metadata.Distribution] | None = None,
+    package_map: dict[str, list[str]] | None = None,
+) -> list[Finding]:
+    """Statically inspect project imports without executing project code.
+
+    Static results are warnings because optional and dynamic imports cannot be
+    resolved reliably from syntax alone.
+    """
+    root = Path(project_path).expanduser().resolve()
+    if not root.is_dir():
+        raise NotADirectoryError(f"Project directory does not exist: {root}")
+    installed = installed if installed is not None else _installed_distributions()
+    package_map = package_map if package_map is not None else metadata.packages_distributions()
+    installed_names = {canonicalize_name(name) for name in installed}
+    stdlib = getattr(sys, "stdlib_module_names", set())
+    module_roots = [root]
+    if (root / "src").is_dir():
+        module_roots.append(root / "src")
+    local_modules: set[str] = set()
+    for module_root in module_roots:
+        local_modules.update(path.stem for path in module_root.glob("*.py"))
+        local_modules.update(path.parent.name for path in module_root.glob("*/__init__.py"))
+
+    findings: list[Finding] = []
+    for source in sorted(root.rglob("*.py")):
+        if any(part in PROJECT_SKIP_DIRS for part in source.relative_to(root).parts):
+            continue
+        if source.is_symlink():
+            continue
+        relative_name = source.relative_to(root).as_posix()
+        try:
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        except (OSError, UnicodeError, SyntaxError) as exc:
+            findings.append(Finding(
+                "project-source-unreadable", "warning",
+                f"Could not inspect {relative_name}: {type(exc).__name__}.",
+                details=str(exc)[:300],
+            ))
+            continue
+
+        imports: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imports.add(node.module.split(".", 1)[0])
+
+        for module in sorted(imports):
+            local_paths = [
+                module_root / f"{module}.py" for module_root in module_roots
+            ] + [module_root / module / "__init__.py" for module_root in module_roots]
+            local_path = next((path for path in local_paths if path.exists()), None)
+            if local_path is not None:
+                if module in stdlib or module in package_map:
+                    findings.append(Finding(
+                        "module-shadowing", "warning",
+                        f"Project file shadows the imported module {module!r}.",
+                        module, f"Import in {relative_name}; local path: {local_path.relative_to(root)}",
+                    ))
+                continue
+            if module in stdlib or module in local_modules:
+                continue
+            distributions = package_map.get(module, [])
+            if any(canonicalize_name(name) in installed_names for name in distributions):
+                continue
+            findings.append(Finding(
+                "missing-project-import", "warning",
+                f"Project imports {module!r}, but no matching installed distribution was found.",
+                module, f"Import in {relative_name}; optional and dynamic imports may be false positives.",
+            ))
+    return findings
+
+
 def diagnose(
     imports: Iterable[str] = (),
     include_pip_check: bool = True,
     requirements_file: str | Path | None = None,
+    project_path: str | Path | None = None,
 ) -> Report:
     """Run environment checks and return a structured report."""
     installed = _installed_distributions()
@@ -235,6 +319,8 @@ def diagnose(
     if requirements_file is not None:
         findings.extend(check_requirements_file(requirements_file, installed))
     findings.extend(check_imports(imports))
+    if project_path is not None:
+        findings.extend(check_project_imports(project_path, installed))
     if include_pip_check:
         findings.extend(check_pip_consistency())
     return Report(
