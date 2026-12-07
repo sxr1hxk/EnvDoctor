@@ -12,7 +12,7 @@ from .core import diagnose
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="envdoctor",
-        description="Find missing dependencies, version conflicts, and broken imports.",
+        description="Diagnose Python environment and project dependency problems.",
     )
     parser.add_argument(
         "--import", dest="imports", action="append", default=[], metavar="MODULE",
@@ -21,6 +21,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--requirements", metavar="FILE",
         help="Validate a requirements.txt file against the active environment.",
+    )
+    parser.add_argument(
+        "--project", metavar="DIR",
+        help="Statically inspect Python imports throughout a project directory.",
     )
     parser.add_argument("--no-pip-check", action="store_true", help="Skip pip's consistency check.")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
@@ -35,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
             args.imports,
             include_pip_check=not args.no_pip_check,
             requirements_file=args.requirements,
+            project_path=args.project,
         )
     except OSError as exc:
         print(f"envdoctor: {exc}", file=sys.stderr)
