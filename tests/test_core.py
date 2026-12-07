@@ -1,7 +1,10 @@
 from dataclasses import dataclass
 
 from envdoctor.core import (
-    check_dependencies, check_imports, check_project_imports, check_requirements_file,
+    check_dependencies,
+    check_imports,
+    check_project_imports,
+    check_requirements_file,
 )
 
 
