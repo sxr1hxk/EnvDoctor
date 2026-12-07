@@ -2,7 +2,7 @@
 
 **Diagnose Python environments before they break your application.**
 
-EnvDoctor is a local-first CLI for finding broken Python environments. It checks installed package metadata, validates a project's requirements file, optionally verifies imports, and runs the active interpreter's `pip check`. It never installs, upgrades, or removes packages.
+EnvDoctor is a read-only, local-first Python CLI that diagnoses dependency inconsistencies, validates requirements, audits project imports, and runs `pip check`—without installing, upgrading, or removing packages.
 
 ## Install
 
